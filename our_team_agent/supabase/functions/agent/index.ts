@@ -350,7 +350,16 @@ async function step(req: Request, body: Record<string, unknown>, t0: number) {
   if (!claimed?.length) return reply({ ok: true, status: "running", done: false, busy: true, reasons: ["Another step is already working on this sweep."] });
 
   const c = cands[idx];
-  const events: { step: string; message: string; data?: Record<string, unknown> }[] = [];
+  // Each step is written to the trail as it happens (in order), so the website shows the agent working live.
+  let written = Promise.resolve();
+  const events = {
+    push(e: { step: string; message: string; data?: Record<string, unknown> }) {
+      written = written.then(async () => {
+        await db.from("run_events").insert({ run_id: run.id, step: e.step, message: e.message, data: e.data ?? null });
+      });
+      return 1;
+    },
+  };
   const usage = new Usage();
   const lessons = await relevantLessons(run.industry);
   const weights: Weights = validWeights(settings.score_weights) ? settings.score_weights as Weights : DEFAULT_WEIGHTS;
@@ -382,7 +391,7 @@ async function step(req: Request, body: Record<string, unknown>, t0: number) {
       events.push({ step: "T18", message: `${c.business_name}: research failed (${e instanceof Error ? e.message : "error"}); nothing was guessed.` });
     }
   }
-  if (events.length) await db.from("run_events").insert(events.map((e) => ({ run_id: run.id, step: e.step, message: e.message, data: e.data ?? null })));
+  await written;
   const { data: cur } = await db.from("runs").select("ms, input_tokens, output_tokens, cost_usd").eq("id", run.id).single();
   await db.from("runs").update({
     ms: (cur?.ms || 0) + (Date.now() - t0),

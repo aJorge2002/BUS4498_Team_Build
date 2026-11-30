@@ -35,6 +35,8 @@ const numbers = (s: string) => (normalize(s).match(/\d[\d,]*(?:\.\d+)?/g) || [])
 
 /** Reasons a statement says more than its quotes; empty when it does not. */
 export function overClaims(statement: string, quotes: string[]): string[] {
+  // "phone-only" or "first-ever" describe a thing; they are not absolute claims.
+  statement = statement.replace(/[a-z]+-(only|all|every|none|always|never)\b/gi, " ");
   const qWords = new Set(quotes.flatMap(words));
   const qNums = new Set(quotes.flatMap(numbers));
   const out: string[] = [];
