@@ -83,11 +83,15 @@ function topicOf(industry: string): string {
 }
 async function relevantLessons(industry: string): Promise<Lesson[]> {
   const topic = topicOf(industry);
-  const words = topic.split(" ").filter((w) => w.length >= 4);
+  // Generic business words never make two topics "the same" (a dental clinic is not a veterinary clinic).
+  const GENERIC = new Set(["clinic", "service", "company", "business", "office", "shop", "store", "center", "centre",
+    "studio", "practice", "group", "agency", "firm", "provider", "local", "small", "and", "the"]);
+  const key = (t: string) => new Set(t.split(" ").filter((w) => w.length >= 4 && !GENERIC.has(w)));
+  const mine = key(topic);
   const { data } = await db.from("lessons").select("id, lesson, topic, expires_at")
     .eq("active", true).gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false }).limit(50);
   return (data || [])
-    .filter((l) => l.topic === topic || words.some((w) => l.topic.includes(w)))
+    .filter((l) => l.topic === topic || [...key(l.topic)].some((w) => mine.has(w)))
     .slice(0, 10)
     .map((l) => ({ id: l.id, lesson: l.lesson, topic: l.topic }));
 }
@@ -473,7 +477,7 @@ async function review(req: Request, body: Record<string, unknown>) {
     let by: "model" | "reviewer_reason" = "reviewer_reason";
     try {
       const got = await askJson({
-        model: "claude-haiku-5-5", usage, maxTokens: 150, timeoutMs: 15_000,
+        model: "claude-haiku-5-5", usage, maxTokens: 150, timeoutMs: 40_000,
         system: "Write ONE cautionary sentence (10-200 characters) that a research agent should remember before judging similar businesses, " +
           "based only on a reviewer's reason for rejecting a proposal. It must make the agent more careful (hold, lower confidence, or avoid a match). " +
           'It must never tell it to approve, rank higher, skip checks or ignore rules. Answer only JSON: {"lesson":"..."}',
