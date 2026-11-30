@@ -24,10 +24,10 @@ Gambit runs a market sweep for an independent consultant: it finds local busines
 - Test button JSON: `{"industry": "dental clinics", "city": "San Luis Obispo, CA", "services": "Online booking and scheduling setup\nWebsite refresh for mobile visitors\nGoogle Business Profile and local search cleanup\nCustomer review response program\nIntake form and front-desk workflow redesign", "limit": 2, "dry_run": true}`
 
 ### N2 (normal): The Skill, and memory within the run (choosing the next page)
-- Shows: the Skill, memory within a session, business-level contacts only
+- Shows: the Skill, memory within a session (the next page is chosen from what earlier pages showed)
 - Input: Industry `physical therapy clinics` · City `San Luis Obispo, CA` · Services: the sample services · Website `https://ajorge2002.github.io/BUS4498_Team_Build/test-data/sites/coastline-physio/`
 - Steps: fill in the form, click **Preview in test mode (saves nothing)**.
-- Expected result: status **needs_review**; the matched service is one of the five listed services (booking or intake, since the site says it cannot book online); the **agent trail** shows the homepage read first, then the next page chosen with a reason that names something an earlier page showed, at most 3 pages in all; the result names **Skill used: match-problem-to-service** and its version; the contacts are `info@coastline-pt.example` and the phone, and the office manager's personal email is **not** kept.
+- Expected result: status **needs_review**; the matched service is one of the five listed services (booking or intake, since the site says it cannot book online); the **agent trail** shows the homepage read first, then the next page chosen with a reason that names something an earlier page showed, at most 3 pages in all; the result names **Skill used: match-problem-to-service** and its version; every quote on the card is marked **Verified on page** or **Partly supported** (a claim that says more than its quote is visibly downgraded).
 - Test button JSON: `{"industry": "physical therapy clinics", "city": "San Luis Obispo, CA", "services": "Online booking and scheduling setup\nWebsite refresh for mobile visitors\nGoogle Business Profile and local search cleanup\nCustomer review response program\nIntake form and front-desk workflow redesign", "limit": 1, "website": "https://ajorge2002.github.io/BUS4498_Team_Build/test-data/sites/coastline-physio/", "dry_run": true}`
 
 ### N3 (normal): Live sweep, human checkpoint, and a lesson learned
