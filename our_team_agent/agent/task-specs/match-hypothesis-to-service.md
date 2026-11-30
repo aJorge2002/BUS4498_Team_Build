@@ -1,62 +1,93 @@
 # Match Hypothesis to Service Task Specification
 
-## Basic Information
+```yaml
+# BASIC INFORMATION
+task_id: "T11"
+task_name: "Match Hypothesis to Service"
+task_owner: "Team Gambit (Adrian Jorge, owner; Pedro Calvillo)"
 
-- **Task ID:** T11
-- **Task name:** Match Hypothesis to Service
-- **Task type:** Reason
-- **Task owner:** Team Gambit (Adrian Jorge and Pedro Calvillo)
+# Agent Inference Configuration
+Provider: Claude (Anthropic API, key ANTHROPIC_API_KEY in Supabase Secrets)
+Model: "claude-sonnet-5-5 by default (setting model_judgment); claude-haiku-5-5 in the model comparison. The final choice is recorded in runtime/test-plan.md."
+Role: Match the T10 hypothesis to exactly one of the consultant's own services, or to none, following the match-problem-to-service Skill, which the agent reads on every call.
+Maximum inference requests per task run: "0 extra (answered in the same call as T10; that call has 1 retry)"
+On inference failure or exhausted limits: Hold the prospect for the reviewer (T20) with "service match unavailable".
+```
 
-## 1. Task Description
+## 1. Task Goal
 
-Analyzes business problem hypotheses from T10 and compares them with the consulting services, skills, and experience identified in T01 and T02.
+- **Objective:** Say which one of the consultant's services fits the problem, how strongly (`strong`, `partial` or `none`) and why, in one sentence a reviewer can check against the quotes. The consultant's list is the only allowed answer set.
 
-AI evaluates three criteria:
-
-1. **Service fit:** Whether the consulting service addresses the suspected business problem.
-2. **Consultant fit:** Whether the user has the relevant skills and experience to perform the service.
-3. **Preliminary feasibility:** Whether the potential project appears realistic given its expected complexity, data requirements, and known constraints.
-
-The task identifies suitable consulting opportunities, records uncertainties, and flags problems outside the user's capabilities.
-
-It does not verify that the suspected business problem actually exists or that the business will provide the data needed for the project.
-
-## 2. Inputs
+## 2. Inbound Inputs
 
 ### Input 1
 
-- **Input name:** business_problem_hypotheses
-- **Contents and format:** List or table containing suspected business problems, categories, supporting observations, source references, reasoning, and uncertainties.
-- **Source:** T10: Form Business Problem Hypothesis
+- **Input name:** hypothesis
+- **What it contains:** The T10 hypothesis and its supporting quotes.
+- **Source:** T10: Form Business Problem Hypothesis.
 
 ### Input 2
 
-- **Input name:** consultant_services_and_capabilities
-- **Contents and format:** Record containing consulting services, technical skills, professional experience, industry preferences, and relevant qualifications. Includes available information from the optional user profile.
-- **Source:** T01: Define Goals and Consultant Services; T02: Scan Potential User Profile
+- **Input name:** consultant_services
+- **What it contains:** The services the consultant typed or uploaded in T01, one per line.
+- **Source:** T01: Define Goals and Consultant Services.
 
-- **If a required input is missing or invalid:** Record missing information and identify the affected hypothesis or consultant qualification. Return invalid business hypotheses to T10 for correction. Request missing consultant information from T01 when necessary. Send technical failures to T18: Handle Retrieval and Tool Exceptions. Do not assume missing capabilities or project resources exist.
+## 3. Tool Permissions and Boundaries
 
-## 3. Outputs
+### Task-Wide Limits
 
-### Output 1
-
-- **Output name:** service_match_assessments
-- **Contents and format:** List or table containing the business identifier, original hypothesis, recommended consulting service, service fit, consultant fit, preliminary feasibility, supporting reasoning, missing requirements, and matching status. Statuses include matched, review required, insufficient information, and no match.
-- **Next task or recipient:** T12: Check Support For Key Claims
-- **Complete when:** Each hypothesis has been evaluated against available consulting services and capabilities, matching decisions and uncertainties have been recorded, and the assessment is ready for evidence verification. Unsupported matches must not be represented as confirmed opportunities.
-
-## 4. Planned Tools
+- **Total task timeout:** Shared with T10 (45 seconds per business).
+- **Maximum tool calls:** Shared with T10 (the same model answer), plus 1 code check.
 
 ### Tool 1
 
-- **Tool name:** match_hypothesis_to_service
-- **Input:** business_problem_hypotheses; consultant_services_and_capabilities
-- **Output:** service_match_assessments
-- **Implementation Route:** Functions/scripts and web API calls for AI-supported matching.
-- **Integration approach:** Direct integration.
-- **Role in this task:** Compares suspected business problems with available consulting services and consultant capabilities. Evaluates service relevance, required qualifications, and preliminary project feasibility. Returns a documented matching assessment with uncertainties and supporting reasoning.
-- **Task timeout:** 2 minutes total per task run, including retries.
-- **Maximum retries:** 2
-- **Retry only when:** Temporary AI API failures, network timeouts, rate limits, or recoverable processing errors occur. Wait 5 seconds or follow the service's required retry delay, whichever is longer. Do not retry simply because a hypothesis has no suitable consulting service.
-- **On timeout, exhausted retries, or an error that cannot be retried:** Record the failure, affected hypotheses, completed assessments, and attempted operations. Mark the task incomplete and send the case to T18: Handle Retrieval and Tool Exceptions. Do not pass incomplete matching results to T12 as successful assessments.
+- **Tool name:** judge_problem_and_service
+- **Tool type:** Language-model call (Claude), the same call as T10.
+- **Supports these permitted subtasks:** choose_matching_service
+- **Allowed use:** Choose one service from the list, a strength and a reason, as SKILL.md's matching rules describe.
+- **Prohibited use:** Naming a service that is not on the list; promising results; drafting any message to the business.
+- **Approval required:** None within the allowed use.
+- **Timeout per call:** Shared with T10.
+- **Maximum retries per call:** Shared with T10 (1).
+- **Retry conditions and failure response:** As T10.
+
+### Tool 2
+
+- **Tool name:** check_service_in_list
+- **Tool type:** TypeScript rule in the `agent` Edge Function.
+- **Supports these permitted subtasks:** choose_matching_service
+- **Allowed use:** Compare the chosen service with the consultant's list (case and spacing ignored).
+- **Prohibited use:** Changing the consultant's list.
+- **Approval required:** None within the allowed use.
+- **Timeout per call:** 1 second.
+- **Maximum retries per call:** 0.
+- **Retry conditions and failure response:** A service not on the list becomes `none`, with the flag "model named a service not on the list".
+
+## 4. How the Agent Should Reason
+
+### Permitted Subtask 1
+
+- **Subtask name:** choose_matching_service
+- **Subtask description:** Picks the service that solves the stated problem most directly. `strong` needs a quote that shows the problem directly; `partial` means the quote suggests it; `none` means no listed service fits.
+- **Subtask boundary:** One service or none. A relevant lesson may lower the strength, never raise it.
+- **Retry limits:** Shared with T10.
+
+- **Decision guidance:** Use the hypothesis and SKILL.md's matching table. If no permitted subtask can make useful progress, stop and hand the case to a person.
+
+## 5. When to Stop or Hand Off to a Human
+
+- **Stop successfully when:** A service (or `none`) with a strength and a reason is returned and passes the list check.
+- **Hand off early when:** The model failed (see T10).
+- **Hand off to:** The review queue (T20).
+
+Stop at the first applicable budget limit or handoff condition. While awaiting review, take no further autonomous action.
+
+## 6. Outbound Deliverable
+
+- **Status:** Completed or escalated to human.
+- **Result or recommendation:** Matched service, strength and reason.
+- **Evidence summary:** The quotes the reason relies on.
+- **Subtasks performed:** choose_matching_service.
+- **Unresolved issues:** A strength lowered by a lesson (with the lesson's number).
+- **Handoff note:** "Not applicable" unless the model failed.
+- **Next task or recipient:** T12: Check Support for Key Claims.

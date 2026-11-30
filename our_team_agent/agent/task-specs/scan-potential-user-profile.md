@@ -1,5 +1,8 @@
 # Scan Potential User Profile Task Specification
 
+> **Status: out of scope for version 1.** Replaced: the consultant types or uploads their own services in T01. Following Dr. Wu's feedback, the agent never scans LinkedIn, GitHub or any personal profile. See the scope table in [`workflow-of-tasks.md`](../workflow-of-tasks.md). The Milestone 1 text below is kept unchanged for the record; version 1 does not run this task.
+
+
 ## Basic Information
 
 - **Task ID:** T02

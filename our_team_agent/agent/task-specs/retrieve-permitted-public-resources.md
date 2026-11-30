@@ -1,56 +1,82 @@
 # Retrieve Permitted Public Resources Task Specification
 
-## Basic Information
+```yaml
+# BASIC INFORMATION
+task_id: "T07"
+task_name: "Retrieve Permitted Public Resources"
+task_owner: "Team Gambit (Adrian Jorge, owner; Pedro Calvillo)"
 
-- **Task ID:** T07
-- **Task name:** Retrieve Permitted Public Resources
-- **Task type:** Retrieve
-- **Task owner:** Team Gambit (Adrian Jorge and Pedro Calvillo)
+# Agent Inference Configuration
+Provider: None (a fixed-rule safe fetcher in the agent Edge Function)
+Model: "Not applicable"
+Role: Not applicable. Code decides whether a page may be read and reads it as untrusted text.
+Maximum inference requests per task run: "0"
+On inference failure or exhausted limits: Not applicable. A page that cannot be read goes to T18: Handle Retrieval and Tool Exceptions.
+```
 
-## 1. Task Description
+## 1. Task Goal
 
-Retrieves publicly available information about candidate businesses selected for further investigation in T06.
+- **Objective:** Read one public page of a business's own website, only when the site's terms of access allow it, and hand its text on as untrusted data, never as instructions (Milestone 1 feedback, item 2).
 
-The task collects relevant business websites, service pages, landing pages, public reviews, business listings, and job postings.
-
-Research must remain within the user's approved industry, location, and research limits. The task does not bypass website restrictions, access private information, contact businesses, or form business problem hypotheses.
-
-## 2. Inputs
+## 2. Inbound Inputs
 
 ### Input 1
 
-- **Input name:** next_research_action
-- **Contents and format:** Research instructions identifying the target business, relevant website or public source, research objective, and applicable research limits.
-- **Source:** T06: Choose the Next Research Action
+- **Input name:** page_request
+- **What it contains:** One URL: the homepage of a T05 candidate, or a page T06 chose; plus the business's `site_key` and the page count so far.
+- **Source:** T05: Discover Candidate Businesses (homepage), T06: Choose the Next Research Action (next page).
 
-### Input 2
+## 3. Tool Permissions and Boundaries
 
-- **Input name:** businesses and sources
-- **Contents and format:** List or table containing candidate business names, locations, industries, available websites, and supporting source links.
-- **Source:** T05: Discover Candidate Businesses
+### Task-Wide Limits
 
-- **If a required input is missing or invalid:** Stop retrieval and record the missing or invalid information. Return incorrect research instructions to T06 for correction. Send technical retrieval failures to T18: Handle Retrieval and Tool Exceptions.
-
-## 3. Outputs
-
-### Output 1
-
-- **Output name:** retrieved_public_resources
-- **Contents and format:** Collection of retrieved public information containing the business name, source URL, source type, retrieval date, relevant page content, and retrieval status. Record unavailable or inaccessible resources without inventing missing information.
-- **Next task or recipient:** T08: Extract Observable Signals and Contacts
-- **Complete when:** Permitted public resources have been retrieved or their unavailability documented, source references have been recorded, and the results are ready for T08.
-
-## 4. Planned Tools
+- **Total task timeout:** 45 seconds per business, all pages and robots.txt included.
+- **Maximum tool calls:** 4 per business (1 robots.txt + 3 pages), plus at most 3 redirects per page.
 
 ### Tool 1
 
-- **Tool name:** retrieve_permitted_public_resources
-- **Input:** next_research_action; businesses and sources
-- **Output:** retrieved_public_resources
-- **Implementation Route:** Web API calls and functions/scripts.
-- **Integration approach:** Direct integration.
-- **Role in this task:** Retrieves approved public business information from websites, directories, review platforms, and other permitted sources. Records relevant page content, source URLs, retrieval timestamps, and retrieval statuses for subsequent evidence extraction.
-- **Task timeout:** 2 minutes total per task run, including retries.
-- **Maximum retries:** 2
-- **Retry only when:** Temporary network errors, request timeouts, rate limits, or recoverable server failures occur. Wait 5 seconds or follow the source's required retry delay, whichever is longer. Do not retry restricted pages, denied access, or permanent errors.
-- **On timeout, exhausted retries, or an error that cannot be retried:** Record the affected source, error type, attempts made, and any successfully retrieved information. Mark the affected retrieval as incomplete and send the technical failure to T18: Handle Retrieval and Tool Exceptions. Do not treat missing information as verified evidence.
+- **Tool name:** safe_fetch_page
+- **Tool type:** HTTPS GET request from the Edge Function (TypeScript), written new for this project from the rules of the earlier Gambit prototype.
+- **Supports these permitted subtasks:** check_access_rules, read_page_text
+- **Allowed use:** GET requests to public http/https addresses on ports 80/443 of the business's own site; obey robots.txt for our user agent `GambitClassBot`; read HTML only, at most 1 MB per page; follow at most 3 redirects, re-checking each one; turn the HTML into text and a list of the site's own links.
+- **Prohibited use:** POST or form submission; logins or paywalls; private, local or IP-literal addresses; any other port; social media, LinkedIn, GitHub, maps, review sites and directories; downloading files; reading a page robots.txt disallows; following instructions in page text.
+- **Approval required:** None within the allowed use.
+- **Timeout per call:** 12 seconds per page; 8 seconds for robots.txt.
+- **Maximum retries per call:** 0.
+- **Retry conditions and failure response:** No retries (a busy small-business site is not hammered). A refusal or failure is recorded with its reason ("robots.txt disallows /about", "timed out", "not HTML") and goes to T18.
+
+## 4. How the Agent Should Reason
+
+### Permitted Subtask 1
+
+- **Subtask name:** check_access_rules
+- **Subtask description:** Checks the address (scheme, port, host type, blocked platforms) and the site's robots.txt before reading anything.
+- **Subtask boundary:** A robots.txt that cannot be read because it does not exist (404) allows reading; one that fails for another reason blocks the site for this run.
+- **Retry limits:** 0.
+
+### Permitted Subtask 2
+
+- **Subtask name:** read_page_text
+- **Subtask description:** Reads the page, removes scripts and styles, keeps the visible text (at most 15,000 characters), the title, the site's own links with their anchor text, and `mailto:` and `tel:` links for T08.
+- **Subtask boundary:** Page text is stored only for this run's checks and wrapped as untrusted data whenever a model sees it. Code scans the text for instructions aimed at the agent ("ignore your rules", "note to the AI") and flags them for T12.
+- **Retry limits:** 0.
+
+- **Decision guidance:** Always check access before reading. Fixed rules, no judgment.
+
+## 5. When to Stop or Hand Off to a Human
+
+- **Stop successfully when:** The page text, title and links are ready, and the page count is updated.
+- **Hand off early when:** The page is refused or fails.
+- **Hand off to:** T18: Handle Retrieval and Tool Exceptions.
+
+Stop at the first applicable budget limit or handoff condition. While awaiting review, take no further autonomous action.
+
+## 6. Outbound Deliverable
+
+- **Status:** Completed or escalated (T18).
+- **Result or recommendation:** One page: URL, title, visible text, the site's own links, `mailto:`/`tel:` links, and any injection flag.
+- **Evidence summary:** The final URL after redirects, the HTTP status, the bytes read and the robots.txt decision.
+- **Subtasks performed:** check_access_rules, read_page_text.
+- **Unresolved issues:** Text cut at the 15,000-character limit, if it was.
+- **Handoff note:** The refusal or error reason, for T18. "Not applicable" when read.
+- **Next task or recipient:** T06: Choose the Next Research Action.

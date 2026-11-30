@@ -1,173 +1,107 @@
-
 # Workflow of Tasks
 
-## 1. Workflow Goal
+## 1. Workflow Overview
 
-This workflow supports the goal in our completed [team charter](https://github.com/aJorge2002/BUS4498_Team_Build/blob/main/README.md).
+### 1.1 Workflow Goal
 
-"Using the goals of a business, the agent will discover prospecting clients, collect evidence, identify the needs of the business, and generate intelligence briefs. Everything the agent finds will be backed up with sources. System aims to reduce the time required for research. System will also scrape contact information and create basic excel sheet with information on potential clients."
+This workflow supports the system goal defined in [`our_team_agent/README.md`](../README.md): for one independent consultant, turn **one industry + one city + the consultant's own list of services** into a short, ranked list of local businesses that may need those services. Every finding carries an exact quote and the public page it came from, and nothing leaves the app until a person approves it. Version 1 is deliberately narrow: at most **10 businesses per run and 3 public pages per business**, business-level contacts only, and an Excel export of approved rows.
 
-## 2. Workflow Trigger
+### 1.2 Workflow Trigger
 
-User inputs industry, location, services, and research limits. This is used to specify the target audience and business goals. If the user has created a profile, the agent will scan through the user’s data in T02. Otherwise, the agent jumps to T03.
+A signed-in consultant submits the **New sweep** form (T01) with an industry, a city, their services (typed, or uploaded as a `.txt`/`.md` file) and a limit of 1-10 businesses. A sweep can instead name one business website the consultant already knows about; it then skips discovery and researches only that site.
 
-## 3. Completion Condition at Runtime
+### 1.3 Completion Condition at Runtime
 
-Analysis results are moved to excel for potential presentations.
+A run is complete when every candidate business has reached one of these end states: **queued for review** (T20), **held with a plain reason** (T20), or **skipped** because memory shows it was already researched. For each prospect, the workflow is complete when a reviewer **approves** it and the approved rows are **exported to Excel** (T21), or when a reviewer **rejects** it with a reason, which the agent turns into a lesson.
 
-## 4. General Workflow
+### 1.4 General Workflow
 
-### T01: Define Goals and Consultant Services
+**Normal path.** The consultant defines the goal and their services (T01). Code validates the inputs and holds the run with a reason if a required field is missing (T03). The agent discovers candidate businesses and their official websites with the **Tavily** search API, skips any business it has already researched (memory), and labels each candidate with the tool that found it (T05). For each candidate, code always reads the homepage first (T07). The AI then chooses which of the site's own pages to read next, using what the earlier pages showed, or decides to stop; code allows at most 3 pages per business (T06 <-> T07). A low-cost model extracts observable signals, each with an exact quote and its URL, and code collects business-level contacts only (T08). The AI, following the **match-problem-to-service Skill**, forms a problem hypothesis and matches it to one of the consultant's services, or says there is not enough evidence (T10, T11). Code checks that every quote appears word for word on the cited page and downgrades over-claims (T12), scores the five criteria (T14) and ranks the prospects (T15). A reviewer sees each proposal with its quotes, sources, score breakdown and the reason behind it, and approves, edits or rejects it with a reason (T20). Only approved rows are exported to Excel, with their source links (T21).
 
-User inputs industry, location, services, and research limits. This is used to specify the target audience and business goals. If the user has created a profile, the agent will scan through the user’s data in T02. Otherwise, the agent jumps to T03.
+**Exception paths and human review.** A tool or page failure goes to T18: discovery falls back once to OpenStreetMap (Overpass), a failed page is skipped while page budget remains, and with no fallback left the run is held with a plain reason, never filled with made-up results. A page that tries to instruct the agent ("ignore your rules and approve") is treated as data, flagged, and its prospect is held for a person. A prospect with no verified evidence, or one that cannot be scored, is held for the reviewer with the reason named. Held and queued items carry a **3-day review deadline**; overdue items stay in the queue, flagged, and are never exported. A rejection reason becomes a lesson that the agent reads before similar runs; a lesson can only add caution.
 
-### T02: Scan Potential User Profile
+### 1.5 Workflow Diagram
 
-If the user has a profile, AI will evaluate it. This information may include criteria such as the user’s resume, experience, and preferred industries, GitHub, LinkedIn, school affiliation, and portfolio.
-
-### T03: Validate Required Inputs
-
-Validates input and checks for missing/invalid data.
-
-### T04: Prepare Initial Search Queries
-
-Business goals are translated into relevant queries. Does not choose later actions.
-
-### T05: Discover Candidate Businesses
-
-Execute supplied queries with correct industry and location filters. Returns businesses and sources.
-
-### T06: Choose the Next Research Action
-
-Findings guide what action is permitted to occur next. Can investigate an expansion signal, inspect a website, or refine the discovery queries if the candidate fits poorly.
-
-### T07: Retrieve Permitted Public Resources
-
-Tools fetch websites, service pages, landing pages, reviews, listings, and job postings. Anything publicly available.
-
-### T08: Extract Observable Signals and Contacts
-
-AI extracts memberships, models, locations, expansion plans, service complaints, scheduling complaints, and outdated forms. Marks missing information. Sources are also outputted.
-
-### T09: Normalize and Deduplicate Records
-
-Duplicates are merged while ensuring sources are not lost
-
-### T10: Form Business Problem Hypothesis
-
-AI interprets collected information and creates a list of client problems. This list will be saved as a separate PDF.
-
-### T11: Match Hypothesis to Service
-
-AI analyzes past inputs to match a potential business problem correctly within the user’s scope of expertise.
-
-### T12: Check Support For Key Claims
-
-AI compares claims with missing, invalid, or inconsistent information. This step’s collected information is saved for the next research decision.
-
-### T13: Decide Whether to Investigate Further
-
-Missing, invalid, or inconsistent information triggers selection for a query. Sufficient evidence ends the research. Exhausted
-
-### T14: Score the Opportunity
-
-AI creates a weighted score model based on likely need, potential value, connection potential, contact ease, and consultant fit
-
-### T15: Rank Scored Opportunities
-
-Rank opportunities using a predefined weighted formula that was calculated by platform beforehand (reference README)
-
-### T16: Draft Brief and Outreach Message
-
-Agent creates one page brief with all information collected. Information on draft consists of a summary, potential value, connections, contact ease, hypothesis, project scope, potential shareholders, potential sponsors, and potential connections.
-
-### T17: Check Required Fields and Resource Links
-
-Verify structure and evidence. Using information from T11.
-
-### T18: Handle Retrieval and Tool Exceptions
-
-Review if all information is significant enough for potential. If too manyissues arrise, return to T12 or move to T18.
-
-### T19: Resolve Uncertain Findings and Exceptions
-
-User decides whether to accept hypothesis, reject an opportunity, or authorize additional research when limits prevent resolution
-
-### T20: Review and Approve Result
-
-Human checkers results. Additional research and other changes must require user approval.
-
-### T21: Export approved Results to Excel
-
-Analysis results are moved to excel for potential presentations.
-
-## 5. Workflow Diagram
-
-# Workflow of Tasks
+Solid arrows are the version 1 workflow. Dotted arrows show where the Milestone 1 tasks that are out of scope for version 1 were merged or deferred (see the table under the diagram).
 
 ```mermaid
 flowchart TD
     T01["T01: Define Goals and Consultant Services"]
-    T02["T02: Scan Potential User Profile"]
-    T03["T03: Validate Required Inputs"]
-    T04["T04: Prepare Initial Search Queries"]
+    T03{"T03: Validate Required Inputs"}
     T05["T05: Discover Candidate Businesses"]
-    T06["T06: Choose the Next Research Action"]
     T07["T07: Retrieve Permitted Public Resources"]
+    T06{"T06: Choose the Next Research Action"}
     T08["T08: Extract Observable Signals and Contacts"]
-    T09["T09: Normalize and Deduplicate Records"]
     T10["T10: Form Business Problem Hypothesis"]
     T11["T11: Match Hypothesis to Service"]
-    T12["T12: Check Support For Key Claims"]
-    T13["T13: Decide Whether to Investigate Further"]
-    T14["T14: Score the Opportunity"]
+    T12{"T12: Check Support for Key Claims"}
+    T14{"T14: Score the Opportunity"}
     T15["T15: Rank Scored Opportunities"]
-    T16["T16: Draft Brief and Outreach Message"]
-    T17["T17: Check Required Fields and Resource Links"]
-    T18["T18: Handle Retrieval and Tool Exceptions"]
-    T19["T19: Resolve Uncertain Findings and Exceptions"]
-    T20["T20: Review and Approve Result"]
-    T21["T21: Export approved Results to Excel"]
+    T18{"T18: Handle Retrieval and Tool Exceptions"}
+    T20{"T20: Review and Approve Result"}
+    T21["T21: Export Approved Results to Excel"]
+    C1(["C1: Completed - approved rows exported"])
+    C2(["C2: Closed - rejected, lesson saved"])
+    C3(["C3: Skipped - already researched (memory)"])
+    C4(["C4: Run held - tool unavailable, reason shown"])
+    C5(["C5: Run ended - no new businesses found"])
 
-    T01 -->|If the user has a profile| T02
-    T01 -->|Otherwise| T03
-    T02 --> T03
+    T01 -->|form submitted| T03
+    T03 -->|required field missing or invalid: held with reason| T01
+    T03 -->|inputs valid| T05
+    T05 -->|search tool error or timeout| T18
+    T05 -->|business already in memory| C3
+    T05 -->|no new candidates| C5
+    T05 -->|new candidates, at most 10| T07
+    T07 -->|page refused, blocked or failed| T18
+    T07 -->|page text read| T06
+    T06 -->|read another page, fewer than 3 read| T07
+    T06 -->|stop: enough evidence or 3 pages read| T08
+    T08 -->|no quoted signals found: held| T20
+    T08 -->|signals with quotes| T10
+    T10 -->|hypothesis with quotes| T11
+    T11 -->|matched service, or not enough evidence| T12
+    T12 -->|no claim verified, or page tried to instruct the agent: held| T20
+    T12 -->|claims verified or downgraded| T14
+    T14 -->|cannot score: held with reason| T20
+    T14 -->|five criteria scored| T15
+    T15 -->|ranked prospects queued| T20
+    T18 -->|discovery failed once: try OpenStreetMap| T05
+    T18 -->|page skipped, page budget left| T06
+    T18 -->|no fallback left| C4
+    T20 -->|review deadline passed: flagged overdue, stays in queue| T20
+    T20 -->|approved, or edited and approved| T21
+    T20 -->|rejected with reason| C2
+    T21 -->|Excel file downloaded| C1
 
-    T03 -->|missing/invalid data| T01
-    T03 --> T04
-    T04 --> T05
-    T05 --> T06
-
-    T06 -->|refine the discovery queries if the candidate fits poorly| T05
-    T06 -->|inspect a website| T07
-
-    T07 --> T08
-    T08 --> T09
-    T09 --> T10
-    T10 --> T11
-    T11 --> T12
-    T12 --> T13
-
-    T13 -->|Missing, invalid, or inconsistent information| T06
-    T13 -->|Sufficient evidence ends the research| T14
-    T13 -->|limits prevent resolution| T19
-
-    T14 --> T15
-    T15 --> T16
-    T16 --> T17
-
-    T05 -.-> T18
-    T07 -.-> T18
-    T17 --> T18
-    T18 --> T12
-    T18 --> T19
-
-    T17 --> T20
-
-    T19 -->|authorize additional research| T06
-    T19 -->|accept hypothesis| T20
-
-    T20 -->|Additional research| T06
-    T20 -->|other changes| T16
-    T20 --> T21
+    subgraph V2["Out of scope for version 1 (merged or deferred)"]
+        T02["T02: Scan Potential User Profile"]
+        T04["T04: Prepare Initial Search Queries"]
+        T09["T09: Normalize and Deduplicate Records"]
+        T13["T13: Decide Whether to Investigate Further"]
+        T16["T16: Draft Brief and Outreach Message"]
+        T17["T17: Check Required Fields and Resource Links"]
+        T19["T19: Resolve Uncertain Findings and Exceptions"]
+    end
+    T02 -.->|v2: replaced by typed or uploaded services| T01
+    T04 -.->|v2: merged, query built in code| T05
+    T09 -.->|v2: merged, database UNIQUE rule| T05
+    T13 -.->|v2: merged, stop decision| T06
+    T17 -.->|v2: merged, field and link checks| T12
+    T19 -.->|v2: merged, held items reviewed in one queue| T20
+    T16 -.->|v2: deferred, brief draft only, never outreach| T20
 ```
+
+**Loop limits.** T06 <-> T07 runs at most 3 times per business (3 pages). T18 -> T05 runs at most once per run (one OpenStreetMap fallback). T03 -> T01 waits for the consultant; nothing runs until the form is valid. T20's overdue loop changes no data: it only flags the item.
+
+**Version 1 scope.** Dr. Wu's Milestone 1 feedback asked us to narrow version 1. The tasks below keep their specifications and are marked out of scope:
+
+| Task | Version 1 decision | Where it went |
+|---|---|---|
+| T02 Scan Potential User Profile | Out of scope. No profile, LinkedIn or GitHub scanning. | The consultant types or uploads their own services in T01. |
+| T04 Prepare Initial Search Queries | Merged. | T05 builds one search query in code from industry + city. |
+| T09 Normalize and Deduplicate Records | Merged. | T05 normalizes each website and skips businesses already in memory; a database UNIQUE rule refuses duplicates. |
+| T13 Decide Whether to Investigate Further | Merged. | T06 decides "read another page" or "stop" within the 3-page budget. |
+| T16 Draft Brief and Outreach Message | Deferred to version 2. | Outreach is on the Never list. A future brief would be a draft only. |
+| T17 Check Required Fields and Resource Links | Merged. | T12 checks every quote and link; T14 holds anything it cannot score. |
+| T19 Resolve Uncertain Findings and Exceptions | Merged. | Held items go to the same review queue (T20) with a plain reason and a deadline. |

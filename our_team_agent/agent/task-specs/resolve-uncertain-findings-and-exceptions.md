@@ -1,5 +1,8 @@
 # Resolve Uncertain Findings and Exceptions Task Specification
 
+> **Status: out of scope for version 1.** Merged into T20: Review and Approve Result. Held items wait in the same review queue with a plain reason and a 3-day review deadline. See the scope table in [`workflow-of-tasks.md`](../workflow-of-tasks.md). The Milestone 1 text below is kept unchanged for the record; version 1 does not run this task.
+
+
 ## Basic Information
 
 - **Task ID:** T19

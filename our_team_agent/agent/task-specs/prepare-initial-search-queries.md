@@ -1,5 +1,8 @@
 # Prepare Initial Search Queries Task Specification
 
+> **Status: out of scope for version 1.** Merged into T05: Discover Candidate Businesses, which builds one search query in code from industry + city. See the scope table in [`workflow-of-tasks.md`](../workflow-of-tasks.md). The Milestone 1 text below is kept unchanged for the record; version 1 does not run this task.
+
+
 ## Basic Information
 
 - **Task ID:** T04

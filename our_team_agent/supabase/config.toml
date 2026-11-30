@@ -1,0 +1,7 @@
+# Supabase CLI settings for Gambit (project ref pwhmxccxzowhyovbceiw).
+project_id = "pwhmxccxzowhyovbceiw"
+
+[functions.agent]
+# The website and the Kit's test buttons call the function with the publishable key only.
+# The function checks the user's sign-in token itself for every action that needs one.
+verify_jwt = false

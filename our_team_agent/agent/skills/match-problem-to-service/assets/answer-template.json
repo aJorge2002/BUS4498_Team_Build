@@ -1,0 +1,12 @@
+{
+  "hypothesis": "One or two plain sentences naming the problem the quotes support, hedged where indirect.",
+  "supporting_quotes": [
+    { "quote": "Copied character for character from a signal.", "url": "https://the-page-the-quote-came-from/" }
+  ],
+  "matched_service": "Exactly one service from the consultant's list, or none",
+  "match_strength": "strong | partial | none",
+  "why": "One sentence a reviewer can check against the quotes.",
+  "not_enough_evidence": false,
+  "lessons_applied": [],
+  "caution": "What the evidence does not show, or an empty string."
+}
