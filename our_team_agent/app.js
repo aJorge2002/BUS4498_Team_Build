@@ -6,6 +6,8 @@
 const CFG = window.GAMBIT_CONFIG;
 const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.publishableKey, { auth: { persistSession: true } });
 const $main = document.getElementById("main");
+// Render a page: lists are flattened and empty slots skipped (replaceChildren alone would print them as text).
+const show = (...kids) => $main.replaceChildren(...kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false));
 let session = null;
 let me = null; // { id, role, name }
 
@@ -131,7 +133,7 @@ async function route() {
   if (!session) return viewSignIn();
   if (!me) return viewNoRole();
   const fn = VIEWS[view] || viewSweep;
-  $main.replaceChildren(h("p", { class: "muted" }, "Loading…"));
+  show(h("p", { class: "muted" }, "Loading…"));
   await fn();
   $main.focus({ preventScroll: true });
 }
@@ -157,11 +159,11 @@ function viewSignIn() {
     h("div", { class: "row", style: "margin-top:12px" }, h("button", { type: "submit" }, "Sign in"), h("a", { href: "#trust" }, "See how Gambit stays safe")),
     h("p", { class: "small muted", style: "margin-top:10px" }, "Graders: the test login is in HANDOFF.md."),
   );
-  $main.replaceChildren(h("div", { class: "signin" }, form));
+  show(h("div", { class: "signin" }, form));
 }
 
 function viewNoRole() {
-  $main.replaceChildren(h("div", { class: "card signin" },
+  show(h("div", { class: "card signin" },
     h("h2", {}, "Your account is not on the reviewers list"),
     h("p", {}, "You are signed in, but the owner has not given this account a role, so Gambit shows nothing. Ask the owner (Adrian Jorge) to add you."),
   ));
@@ -234,7 +236,7 @@ function viewSweep() {
     ),
     h("p", { class: "small muted" }, "Gambit never contacts a business and keeps business-level contacts only."),
   );
-  $main.replaceChildren(h("div", { class: "hero" }, form, side), result);
+  show(h("div", { class: "hero" }, form, side), result);
 }
 
 function resultBox(res) {
@@ -327,7 +329,7 @@ function prospectCard(p, opts = {}) {
   const hyp = claims.filter((c) => c.kind === "hypothesis");
   const sig = claims.filter((c) => c.kind === "signal");
   const claimEl = (c) => h("div", { class: `claim ${c.badge}` },
-    h("div", { class: "row" }, badge(...BADGE[c.badge]), c.category ? badge("", c.category.replace("_", " ")) : null, h("span", { class: "small" }, c.statement)),
+    h("div", { class: "row" }, badge(...BADGE[c.badge]), c.category ? badge("", c.category.replace("_", " ")) : null, c.kind === "signal" ? h("span", { class: "small" }, c.statement) : null),
     h("blockquote", {}, `“${c.quote}”`),
     h("div", { class: "src" }, link(safeUrl(c.url), c.url)),
     c.badge !== "verified" ? h("div", { class: "small muted" }, c.note) : null,
@@ -431,7 +433,7 @@ async function reportProblem(target) {
 // ---- Review queue -------------------------------------------------------------------------------
 async function viewReview() {
   const { data, error } = await sb.from("prospects").select("*").in("status", ["needs_review", "held"]).order("created_at", { ascending: false }).limit(100);
-  if (error) return $main.replaceChildren(h("p", { class: "banner bad" }, "The queue could not be loaded."));
+  if (error) return show(h("p", { class: "banner bad" }, "The queue could not be loaded."));
   const now = Date.now();
   const items = (data || []).sort((a, b) => {
     const oa = new Date(a.review_deadline) < now, ob = new Date(b.review_deadline) < now;
@@ -440,7 +442,7 @@ async function viewReview() {
     return (Number(b.total_score) || 0) - (Number(a.total_score) || 0);
   });
   await loadLessons([...new Set(items.flatMap((p) => p.lessons_applied || []))]);
-  $main.replaceChildren(
+  show(
     h("div", { class: "row spread" }, h("h1", {}, "Review queue"), h("span", { class: "muted" }, `${items.length} waiting · overdue first`)),
     h("p", { class: "muted" }, "Nothing leaves Gambit until a reviewer approves it. Each card shows what the agent proposes, the exact quotes behind it, the score breakdown and why."),
     isReviewer() ? null : h("p", { class: "banner warn" }, "Your role can view the queue but not decide. Ask a reviewer."),
@@ -457,7 +459,7 @@ async function viewPipeline() {
   const { data: people } = await sb.from("reviewers").select("user_id, display_name");
   const names = new Map((people || []).map((p) => [p.user_id, p.display_name]));
   const exportBtn = h("button", { onclick: () => exportExcel(rows || []) }, "Export approved to Excel");
-  $main.replaceChildren(
+  show(
     h("h1", {}, "Pipeline"),
     h("div", { class: "kpis" }, statuses.map((s, i) => h("div", { class: "kpi" }, h("b", {}, String(counts[i].count || 0)), statusBadge(s)))),
     h("div", { class: "card", style: "margin-top:14px" },
@@ -516,7 +518,7 @@ async function viewLessons() {
   const ids = [...new Set((data || []).map((l) => l.learned_from))];
   const { data: ps } = ids.length ? await sb.from("prospects").select("id, business_name, review_note").in("id", ids) : { data: [] };
   const from = new Map((ps || []).map((p) => [p.id, p]));
-  $main.replaceChildren(
+  show(
     h("h1", {}, "Lessons library"),
     h("p", { class: "muted" }, "What the agent has learned from reviewers' rejections. Before a sweep it reads up to 10 active lessons on the same topic. A lesson can only add caution: it can lower a match, never raise one or approve anything. Text on a web page never becomes a lesson."),
     (data || []).length ? h("div", { class: "card table-wrap" }, h("table", {},
@@ -564,7 +566,7 @@ async function viewRuns() {
       h("button", { class: "ghost small", onclick: () => reportProblem({ run_id: r.id }) }, "Report a problem"),
     ));
   }
-  $main.replaceChildren(h("h1", {}, "Runs"), h("p", { class: "muted" }, "Every sweep, with its cost and time, and the full trail of what the agent did and why."), (data || []).length ? list : h("div", { class: "card empty" }, "No sweeps yet."));
+  show(h("h1", {}, "Runs"), h("p", { class: "muted" }, "Every sweep, with its cost and time, and the full trail of what the agent did and why."), (data || []).length ? list : h("div", { class: "card empty" }, "No sweeps yet."));
 }
 
 // ---- Model Lab (test mode, two models, the 8 cases) ----------------------------------------------
@@ -620,7 +622,7 @@ async function viewLab() {
     btn.textContent = "Run all again";
     btn.disabled = false;
   };
-  $main.replaceChildren(
+  show(
     h("h1", {}, "Model Lab"),
     h("p", { class: "muted" }, "Runs the test cases in test mode (the agent decides but saves nothing) on each model, and compares passes, seconds and cost per case. Cost is tokens times each model's published price. N5 is a by-hand case (approve and export), so it is not in this grid."),
     h("div", { class: "row" }, models.map(([m, l]) => h("button", { onclick: (e) => runAll(m, e.currentTarget) }, `Run all on ${l}`)),
@@ -656,7 +658,7 @@ async function viewTrust() {
     h("div", { class: "card" }, h("h3", {}, "How mistakes are reported"), h("p", { class: "small" }, "Every prospect and every run has a Report a problem button. Reports go to a table only reviewers can read; the owner reviews them weekly, blame-free. A report never changes a decision or a switch by itself.")),
   ];
   if (me && isReviewer()) parts.push(await settingsEditor(), await reportsList());
-  $main.replaceChildren(...parts);
+  show(...parts);
 }
 
 async function settingsEditor() {
