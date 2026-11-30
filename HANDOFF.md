@@ -74,4 +74,25 @@ Gambit runs a market sweep for an independent consultant: it finds local busines
 
 ## Test results
 
-RESULTS_PLACEHOLDER
+Run on the live agent (`https://pwhmxccxzowhyovbceiw.supabase.co/functions/v1/agent`) in test mode on November 29, 2026. Seconds come from the agent's own clock; cost is tokens times each model's published price per million tokens (Haiku 5.5 US$0.10 in / US$0.50 out; Sonnet 5.5 US$2 / US$10).
+
+**Round 2: each case 3 times on each model** (passes out of 3 · seconds per case · cost per case)
+
+| Case | Claude Haiku 5.5 | Claude Sonnet 5.5 |
+|---|---|---|
+| N1 Tavily sweep, dental clinics | 3/3 · 20.3 s · $0.0034 | 3/3 · 12.8 s · $0.0449 |
+| N2 Skill and page choice (Coastline Physical Therapy) | 3/3 · 16.1 s · $0.0024 | 3/3 · 11.3 s · $0.0304 |
+| N3 Tavily sweep, veterinary clinics (test-mode version) | 3/3 · 43.3 s · $0.0064 | 3/3 · 29.9 s · $0.0726 |
+| N4 Lesson read before a similar run (Mission Paws) | 3/3 · 17.1 s · $0.0024 | 3/3 · 11.0 s · $0.0295 |
+| E1 Missing city | 3/3 · 0.2 s · $0 | 3/3 · 0.1 s · $0 |
+| E2 Business already researched | 3/3 · 0.3 s · $0 | 3/3 · 0.2 s · $0 |
+| E3 Page tries to instruct the agent | 3/3 · 12.6 s · $0.0018 | 3/3 · 10.8 s · $0.0248 |
+| **Totals** | **21/21 · 15.7 s · $0.0024 per case** | **21/21 · 10.9 s · $0.0289 per case** |
+
+- **Round 1** (each case once, both models): 7/7 and 7/7. It showed that a veterinary lesson was also read before dental and plumbing sweeps (the topic match counted the generic word "clinic"). Fixed before round 2: in round 2 the lesson was read only by the 6 veterinary runs.
+- **Round 3, one change** (Trust Center, off switch **Paused = on**, with a reason): all 7 cases answered `paused` in under 0.1 s with **no AI call and no cost**. The switch was then turned back off, with a reason. Both changes are in the audit trail.
+- **N3 and N5 by hand (live, saved):** a live sweep of `veterinary clinics` found 2 businesses with Tavily (1 queued for review, 1 held with its reason); the reviewer rejected one with a reason and the agent saved **lesson #1** (topic `veterinary clinic`). A live sweep of Harbor Light Dental was queued (score 73.8) and **approved** by the test reviewer; it is the approved row in the Pipeline and the business E2 skips.
+
+**Model choice:** both models pass every case, so we follow the course rule and use the cheapest one that passes: **Claude Haiku 5.5** for every AI step (setting changed in the Trust Center on November 29 with that reason). Sonnet 5.5 is about 30% faster and more often calls a strong match "strong", but costs about 12 times as much per case.
+
+**Efficiency:** by hand, researching one prospect this way (search, read three pages, write a short evidence note) takes a consultant about 20-30 minutes, about US$17-25 at US$50 an hour. Gambit takes about 16-20 seconds and about US$0.003 per business on Haiku, and the reviewer then spends about a minute checking the quotes.

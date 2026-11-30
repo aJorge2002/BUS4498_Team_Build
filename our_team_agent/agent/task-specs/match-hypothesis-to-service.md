@@ -8,7 +8,7 @@ task_owner: "Team Gambit (Adrian Jorge, owner; Pedro Calvillo)"
 
 # Agent Inference Configuration
 Provider: Claude (Anthropic API, key ANTHROPIC_API_KEY in Supabase Secrets)
-Model: "claude-sonnet-5-5 by default (setting model_judgment); claude-haiku-5-5 in the model comparison. The final choice is recorded in runtime/test-plan.md."
+Model: "claude-haiku-5-5 (setting model_judgment), chosen in the model comparison of November 29, 2026: both models passed 21/21 and Haiku costs about 12 times less per case (runtime/test-plan.md). A reviewer can switch to claude-sonnet-5-5 in the Trust Center."
 Role: Match the T10 hypothesis to exactly one of the consultant's own services, or to none, following the match-problem-to-service Skill, which the agent reads on every call.
 Maximum inference requests per task run: "0 extra (answered in the same call as T10; that call has 1 retry)"
 On inference failure or exhausted limits: Hold the prospect for the reviewer (T20) with "service match unavailable".

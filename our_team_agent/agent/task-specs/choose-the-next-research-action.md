@@ -8,7 +8,7 @@ task_owner: "Team Gambit (Adrian Jorge, owner; Pedro Calvillo)"
 
 # Agent Inference Configuration
 Provider: Claude (Anthropic API, key ANTHROPIC_API_KEY in Supabase Secrets)
-Model: "claude-sonnet-5-5 by default (setting model_judgment); claude-haiku-5-5 in the model comparison. The final choice is recorded in runtime/test-plan.md."
+Model: "claude-haiku-5-5 (setting model_judgment), chosen in the model comparison of November 29, 2026: both models passed 21/21 and Haiku costs about 12 times less per case (runtime/test-plan.md). A reviewer can switch to claude-sonnet-5-5 in the Trust Center."
 Role: Choose which one of the business's own pages to read next, or stop, using what the pages read so far showed.
 Maximum inference requests per task run: "2 per business (one before page 2, one before page 3)"
 On inference failure or exhausted limits: Stop reading pages for this business and continue to T08 with the pages already read; record "page choice unavailable" in the trail. If no page was read, hand the prospect to the review queue (T20) as held.
