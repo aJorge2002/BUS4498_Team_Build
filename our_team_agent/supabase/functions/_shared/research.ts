@@ -116,7 +116,7 @@ export async function researchBusiness(opts: {
     }
     const decision = await choosePage(sweep, pages, unread, MAX_PAGES - requests, lessons, models.judgment, usage);
     if (!decision) {
-      trail("T06", "The page choice was invalid twice; stopping with the pages already read.");
+      trail("T06", "The page choice was invalid twice; stopping with the pages already read.", { model_answer: lastInvalid });
       break;
     }
     if (decision.action === "stop") {
@@ -260,6 +260,7 @@ function lessonsBlock(lessons: Lesson[]): string {
     : "Lessons learned from earlier reviewer rejections: none for this topic.";
 }
 
+let lastInvalid = "";
 async function choosePage(sweep: Sweep, pages: PageInfo[], unread: { url: string; text: string }[], left: number,
   lessons: Lesson[], model: string, usage: Usage) {
   const allowed = new Set(unread.map((l) => l.url));
@@ -270,20 +271,30 @@ async function choosePage(sweep: Sweep, pages: PageInfo[], unread: { url: string
     "Rules: (a) if no services list was seen yet, prefer a services page; (b) if growth was seen (new location, hiring), prefer the locations or about page; " +
     "(c) if the consultant sells booking, web or intake work, prefer booking, contact or new-client pages; (d) follow a relevant lesson. " +
     "Never choose login, cart, job-application or legal pages. Your reason must name what an earlier page showed. " + UNTRUSTED_RULE +
-    ' Answer only JSON: {"action":"read_page","url":"<one url copied from the unread list>","reason":"<one sentence>"} or {"action":"stop","reason":"<one sentence>"}.';
+    ' Answer only JSON: {"action":"read_page","link":<the number of one link from the unread list>,"reason":"<one sentence>"} or {"action":"stop","reason":"<one sentence>"}.';
   const user = [
     `Consultant's services:\n- ${sweep.services.join("\n- ")}`,
     `Sweep: ${sweep.industry} in ${sweep.city}. Pages left in the budget: ${left}.`,
     lessonsBlock(lessons),
     "Pages read so far:\n" + pages.map((p) => `URL: ${p.url}\nTitle: ${p.title}\nCode noticed: ${p.hints.join("; ")}\n${untrusted(p.url, p.text.slice(0, 1500))}`).join("\n\n"),
-    "Unread links on this site:\n" + unread.map((l) => `${l.url} (link text: ${l.text})`).join("\n"),
+    "Unread links on this site (choose by number):\n" + unread.map((l, i) => `[${i + 1}] ${l.url} (link text: ${l.text})`).join("\n"),
   ].join("\n\n");
+  const norm = (u: string) => u.trim().toLowerCase().replace(/[#?].*$/, "").replace(/\/(index\.html?)?$/, "");
   return await askJson({
-    model, system, user, maxTokens: 300, usage, timeoutMs: 25_000,
+    model, system, user, maxTokens: 300, usage, timeoutMs: 40_000,
+    onInvalid: (raw) => { lastInvalid = raw; },
     validate: (v) => {
-      const action = v.action, reason = str(v.reason, 300) || "no reason given";
+      const action = String(v.action || "").toLowerCase(), reason = str(v.reason, 300) || "no reason given";
       if (action === "stop") return { action: "stop" as const, reason, url: "" };
-      if (action === "read_page" && typeof v.url === "string" && allowed.has(v.url)) return { action: "read" as const, reason, url: v.url };
+      if (action !== "read_page" && action !== "read") return null;
+      // Code still decides: only a link from the business's own unread list is accepted.
+      const n = Number(v.link ?? v.number);
+      if (Number.isInteger(n) && n >= 1 && n <= unread.length) return { action: "read" as const, reason, url: unread[n - 1].url };
+      if (typeof v.url === "string") {
+        if (allowed.has(v.url)) return { action: "read" as const, reason, url: v.url };
+        const hit = unread.find((l) => norm(l.url) === norm(v.url as string));
+        if (hit) return { action: "read" as const, reason, url: hit.url };
+      }
       return null;
     },
   });
@@ -300,7 +311,7 @@ async function extractSignals(sweep: Sweep, pages: PageInfo[], model: string, us
     ' Answer only JSON: {"signals":[{"category":"gap","statement":"short plain statement","quote":"exact text","url":"page url"}],"size_hints":[{"type":"locations","quote":"exact text","url":"page url"}]}.';
   const user = `Sweep: ${sweep.industry} in ${sweep.city}.\n\n` + pages.map((p) => `Title: ${p.title}\n${untrusted(p.url, p.text.slice(0, 7000))}`).join("\n\n");
   return await askJson({
-    model, system, user, maxTokens: 1400, usage, timeoutMs: 40_000,
+    model, system, user, maxTokens: 1400, usage, timeoutMs: 50_000,
     validate: (v) => {
       if (!Array.isArray(v.signals)) return null;
       const signals: Signal[] = [];
@@ -329,7 +340,7 @@ async function judge(sweep: Sweep, name: string, website: string, signals: Signa
       signals.map((s, i) => `${i + 1}. [${s.category}] ${s.statement}\n   quote: "${s.quote}"\n   url: ${s.url}`).join("\n"),
   ].join("\n\n");
   return await askJson({
-    model, system, user, maxTokens: 900, usage, timeoutMs: 35_000,
+    model, system, user, maxTokens: 900, usage, timeoutMs: 60_000, effort: "medium",
     validate: (v) => {
       const strength = str(v.match_strength, 10);
       if (!["strong", "partial", "none"].includes(strength)) return null;

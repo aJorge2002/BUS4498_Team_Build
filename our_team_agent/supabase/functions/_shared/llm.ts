@@ -66,24 +66,34 @@ export async function askJson<T>(opts: {
   usage: Usage;
   timeoutMs: number;
   validate: (v: Record<string, unknown>) => T | null;
+  onInvalid?: (raw: string) => void;
+  /** Thinking depth. Both 5.5 models think by default; thinking tokens count against maxTokens. */
+  effort?: "low" | "medium" | "high";
 }): Promise<T | null> {
   if (!MODELS[opts.model]) throw new LlmUnavailable(`Model ${opts.model} is not on the allowed list`);
   const c = getClient();
+  // Room for adaptive thinking plus the JSON answer (a too-small ceiling returns no text at all).
+  const maxTokens = Math.max(opts.maxTokens + 3000, 4000);
   for (let attempt = 0; attempt < 2; attempt++) {
-    const res = await c.messages.create(
-      {
-        model: opts.model,
-        max_tokens: opts.maxTokens,
-        system: opts.system,
-        messages: [{ role: "user", content: opts.user }],
-      },
-      { timeout: opts.timeoutMs },
-    );
+    // deno-lint-ignore no-explicit-any
+    const params: any = {
+      model: opts.model,
+      max_tokens: maxTokens,
+      system: opts.system,
+      messages: [{ role: "user", content: opts.user }],
+      output_config: { effort: opts.effort ?? "low" },
+    };
+    const res = await c.messages.create(params, { timeout: opts.timeoutMs });
     opts.usage.add(opts.model, res.usage?.input_tokens ?? 0, res.usage?.output_tokens ?? 0);
+    if (res.stop_reason === "refusal") {
+      opts.onInvalid?.("(the model declined this request)");
+      continue;
+    }
     const text = res.content.map((b) => (b.type === "text" ? b.text : "")).join("");
     const obj = parseJsonObject(text);
     const ok = obj ? opts.validate(obj) : null;
     if (ok) return ok;
+    opts.onInvalid?.(text.slice(0, 400));
   }
   return null;
 }
