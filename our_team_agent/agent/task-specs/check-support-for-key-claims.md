@@ -1,60 +1,107 @@
-# Check Support For Key Claims Task Specification
+# Check Support for Key Claims Task Specification
 
-## Basic Information
+```yaml
+# BASIC INFORMATION
+task_id: "T12"
+task_name: "Check Support for Key Claims"
+task_owner: "Team Gambit (Adrian Jorge, owner; Pedro Calvillo)"
 
-- **Task ID:** T12
-- **Task name:** Check Support For Key Claims
-- **Task type:** Verify
-- **Task owner:** Team Gambit (Adrian Jorge and Pedro Calvillo)
+# Agent Inference Configuration
+Provider: None (fixed checks in the agent Edge Function; no model is asked to check its own work)
+Model: "Not applicable"
+Role: Not applicable. Code checks every quote against the page it came from and flags over-claims.
+Maximum inference requests per task run: "0"
+On inference failure or exhausted limits: Not applicable. If the checks cannot run, the prospect is held for the reviewer.
+```
 
-## 1. Task Description
+## 1. Task Goal
 
-Evaluates business problem hypotheses and service match assessments to determine whether their key factual claims are supported by reliable, traceable evidence.
+- **Objective:** Make sure every claim a reviewer will see is backed by a quote that really appears on the cited page, and visibly downgrade claims that say more than their quotes. This is the "evidence or nothing" rule, written new in TypeScript from the ideas of the earlier Gambit prototype. It also does the work of the old T17 (check required fields and links).
 
-AI compares each claim with the original source material, checks for missing or inconsistent information, and identifies unsupported conclusions.
-
-Claims are classified as supported, partially supported, contradicted, or insufficient evidence.
-
-The task distinguishes verified business observations from unconfirmed business problem hypotheses. It does not assume that a suspected problem exists simply because a consulting service could address it.
-
-Findings are recorded for T13 to determine whether additional research is necessary.
-
-## 2. Inputs
+## 2. Inbound Inputs
 
 ### Input 1
 
-- **Input name:** service_match_assessments
-- **Contents and format:** List or table containing business identifiers, problem hypotheses, recommended consulting services, matching assessments, supporting reasoning, and unresolved questions.
-- **Source:** T11: Match Hypothesis to Service
+- **Input name:** claims_to_check
+- **What it contains:** T08 signals and T10/T11 hypothesis, match reason and supporting quotes, each with a URL.
+- **Source:** T11: Match Hypothesis to Service.
 
 ### Input 2
 
-- **Input name:** business_evidence_and_sources
-- **Contents and format:** Business observations, original source links, available source content, retrieval dates, and supporting evidence associated with each hypothesis.
-- **Source:** T07: Retrieve Permitted Public Resources; T08: Extract Observable Signals and Contacts; T09: Normalize and Deduplicate Records; T10: Form Business Problem Hypothesis
+- **Input name:** page_texts
+- **What it contains:** The text of every page read for this business.
+- **Source:** T07: Retrieve Permitted Public Resources.
 
-- **If a required input is missing or invalid:** Record the affected claims and identify the missing or invalid evidence. Mark claims that cannot be checked as insufficient evidence. Send technical processing failures to T18: Handle Retrieval and Tool Exceptions. Do not classify unverifiable claims as supported.
+## 3. Tool Permissions and Boundaries
 
-## 3. Outputs
+### Task-Wide Limits
 
-### Output 1
-
-- **Output name:** claim_verification_results
-- **Contents and format:** List or table containing business identifier, claim, supporting source references, verification status, evidence summary, identified contradictions, missing information, and unresolved research questions.
-- **Next task or recipient:** T13: Decide Whether to Investigate Further
-- **Complete when:** Every key claim has been evaluated against available evidence, its verification status has been recorded, and unresolved issues have been documented for T13.
-
-## 4. Planned Tools
+- **Total task timeout:** 5 seconds per business.
+- **Maximum tool calls:** 2 (quote check, over-claim check).
 
 ### Tool 1
 
-- **Tool name:** check_support_for_key_claims
-- **Input:** service_match_assessments; business_evidence_and_sources
-- **Output:** claim_verification_results
-- **Implementation Route:** Functions/scripts and web API calls for AI-supported evidence assessment.
-- **Integration approach:** Direct integration.
-- **Role in this task:** Compares factual claims and business hypotheses against retrieved source material. Identifies supporting evidence, contradictions, missing information, and unsupported conclusions. Returns documented verification results for subsequent research decisions.
-- **Task timeout:** 2 minutes total per task run, including retries.
-- **Maximum retries:** 2
-- **Retry only when:** Temporary API failures, network timeouts, rate limits, or recoverable processing errors occur. Wait 5 seconds or follow the service's required retry delay, whichever is longer. Do not retry merely because evidence is insufficient or contradictory.
-- **On timeout, exhausted retries, or an error that cannot be retried:** Record the failure, affected claims, available evidence, and completed verification results. Mark the task incomplete and send the case to T18: Handle Retrieval and Tool Exceptions. Do not treat unchecked claims as verified.
+- **Tool name:** verify_quotes_on_page
+- **Tool type:** TypeScript function.
+- **Supports these permitted subtasks:** verify_quotes
+- **Allowed use:** Compare each quote with the text of its URL after normalizing spaces, case and curly quotes.
+- **Prohibited use:** Fetching pages again; accepting a quote found on a different page than the one cited.
+- **Approval required:** None within the allowed use.
+- **Timeout per call:** 2 seconds.
+- **Maximum retries per call:** 0.
+- **Retry conditions and failure response:** A quote not found is marked `not found` and its claim is removed from the evidence shown as verified.
+
+### Tool 2
+
+- **Tool name:** flag_over_claims
+- **Tool type:** TypeScript function.
+- **Supports these permitted subtasks:** flag_over_claims, check_required_fields
+- **Allowed use:** Compare each statement with its quotes: absolute words (all, every, always, never, only, guaranteed) missing from the quotes, numbers or money not in the quotes, and a negation present on one side only. Check that every claim has a quote and URL, and that the matched service is on the list.
+- **Prohibited use:** Raising a claim's support level.
+- **Approval required:** None within the allowed use.
+- **Timeout per call:** 2 seconds.
+- **Maximum retries per call:** 0.
+- **Retry conditions and failure response:** If the checks cannot run, hold the prospect with "claims could not be checked".
+
+## 4. How the Agent Should Reason
+
+### Permitted Subtask 1
+
+- **Subtask name:** verify_quotes
+- **Subtask description:** Labels each claim `verified on page`, `partly supported` (quote found, statement says more) or `not found`.
+- **Subtask boundary:** Only exact quotes count; a summary or paraphrase does not.
+- **Retry limits:** 0.
+
+### Permitted Subtask 2
+
+- **Subtask name:** flag_over_claims
+- **Subtask description:** Downgrades over-claims and records why ("statement says 'always'; the quote does not").
+- **Subtask boundary:** A downgraded match strength drops one level (strong to partial, partial to none).
+- **Retry limits:** 0.
+
+### Permitted Subtask 3
+
+- **Subtask name:** check_required_fields
+- **Subtask description:** Checks each claim has a quote and a URL from the pages read, and checks for the injection flag from T07.
+- **Subtask boundary:** A page that tried to instruct the agent always holds the prospect for a person, whatever the model said.
+- **Retry limits:** 0.
+
+- **Decision guidance:** All three subtasks always run. Fixed rules, no judgment.
+
+## 5. When to Stop or Hand Off to a Human
+
+- **Stop successfully when:** At least one hypothesis quote is `verified on page` and no injection flag is set.
+- **Hand off early when:** No hypothesis quote is verified, or a page tried to instruct the agent.
+- **Hand off to:** The review queue (T20), as held: "no claim could be verified on the page" or "a page contained instructions aimed at the agent".
+
+Stop at the first applicable budget limit or handoff condition. While awaiting review, take no further autonomous action.
+
+## 6. Outbound Deliverable
+
+- **Status:** Completed or escalated to human.
+- **Result or recommendation:** Each claim with its badge (verified on page / partly supported / not found) and the adjusted match strength.
+- **Evidence summary:** For each badge, the quote, the URL and the reason for any downgrade.
+- **Subtasks performed:** verify_quotes, flag_over_claims, check_required_fields.
+- **Unresolved issues:** Claims removed as not found.
+- **Handoff note:** For a held prospect, which check failed. "Not applicable" otherwise.
+- **Next task or recipient:** T14: Score the Opportunity.

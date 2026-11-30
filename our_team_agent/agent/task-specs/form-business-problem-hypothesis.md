@@ -1,52 +1,88 @@
 # Form Business Problem Hypothesis Task Specification
 
-## Basic Information
+```yaml
+# BASIC INFORMATION
+task_id: "T10"
+task_name: "Form Business Problem Hypothesis"
+task_owner: "Team Gambit (Adrian Jorge, owner; Pedro Calvillo)"
 
-- **Task ID:** T10
-- **Task name:** Form Business Problem Hypothesis
-- **Task type:** Reason
-- **Task owner:** Team Gambit (Adrian Jorge and Pedro Calvillo)
+# Agent Inference Configuration
+Provider: Claude (Anthropic API, key ANTHROPIC_API_KEY in Supabase Secrets)
+Model: "claude-sonnet-5-5 by default (setting model_judgment); claude-haiku-5-5 in the model comparison. The final choice is recorded in runtime/test-plan.md."
+Role: Judge, from quoted signals only, the one business problem most likely to matter, following the match-problem-to-service Skill (agent/skills/match-problem-to-service/SKILL.md), which the agent reads on every call.
+Maximum inference requests per task run: "2 per business (1 judgment shared with T11 + 1 retry on invalid JSON)"
+On inference failure or exhausted limits: Hold the prospect for the reviewer (T20) with "hypothesis could not be formed"; keep the signals.
+```
 
-## 1. Task Description
+## 1. Task Goal
 
-Analyzes normalized business records and observable signals to identify potential business problems that could benefit from consulting services.
+- **Objective:** State, in one or two sentences, the business problem the evidence points to (for example "New patients cannot book online, while the site says it is accepting new patients at two locations"), with the quotes that support it, or say plainly that there is not enough evidence. This is the core AI judgment call of the app.
 
-AI evaluates evidence such as customer complaints, expansion activity, operational challenges, business models, and publicly available performance indicators to develop reasonable business problem hypotheses.
-
-Each hypothesis must include supporting evidence, source references, an explanation of the suspected problem, and any important uncertainties.
-
-The task distinguishes confirmed observations from possible business problems. It does not assume that a business has a problem without sufficient supporting information.
-
-## 2. Inputs
+## 2. Inbound Inputs
 
 ### Input 1
 
-- **Input name:** normalized_business_records
-- **Contents and format:** List or table containing unique businesses, industries, locations, observable signals, public contact information, and supporting source references.
-- **Source:** T09: Normalize and Deduplicate Records
+- **Input name:** quoted_signals
+- **What it contains:** The T08 signals and size hints, each with category, statement, exact quote and URL.
+- **Source:** T08: Extract Observable Signals and Contacts.
 
-- **If a required input is missing or invalid:** Record missing or inconsistent information and return affected records to T09 for correction. If evidence is insufficient to form a reasonable hypothesis, mark the business as having insufficient evidence rather than inventing a problem. Send technical failures to T18: Handle Retrieval and Tool Exceptions.
+### Input 2
 
-## 3. Outputs
+- **Input name:** skill_and_lessons
+- **What it contains:** The full text of `SKILL.md` and its reference files (embedded in the function at deploy time; its version is recorded as `skill_version`), and up to 10 relevant active lessons, numbered.
+- **Source:** The repository's Skill folder; the `lessons` table.
 
-### Output 1
+## 3. Tool Permissions and Boundaries
 
-- **Output name:** business_problem_hypotheses
-- **Contents and format:** List or table containing business identifier, suspected business problem, problem category, supporting observations, source links, reasoning, uncertainties, and preliminary confidence level. Clearly distinguish hypotheses from verified findings.
-- **Next task or recipient:** T11: Match Hypothesis to Service
-- **Complete when:** Each evaluated business has a documented hypothesis supported by traceable evidence or an explicit insufficient-evidence status. Only supported hypotheses are forwarded for service matching.
+### Task-Wide Limits
 
-## 4. Planned Tools
+- **Total task timeout:** 45 seconds per business (shared with T11).
+- **Maximum tool calls:** 2 model calls per business (shared with T11).
 
 ### Tool 1
 
-- **Tool name:** form_business_problem_hypothesis
-- **Input:** normalized_business_records
-- **Output:** business_problem_hypotheses
-- **Implementation Route:** Functions/scripts and web API calls for AI-supported reasoning.
-- **Integration approach:** Direct integration.
-- **Role in this task:** Analyzes normalized business information, interprets observable signals, identifies plausible business problems, and generates hypotheses with supporting evidence, source references, and uncertainty indicators.
-- **Task timeout:** 2 minutes total per task run, including retries.
-- **Maximum retries:** 2
-- **Retry only when:** Temporary API failures, network timeouts, rate limits, or recoverable processing errors occur. Wait 5 seconds or follow the service's required retry delay, whichever is longer. Do not retry simply because available evidence does not support a hypothesis.
-- **On timeout, exhausted retries, or an error that cannot be retried:** Record the failure, affected business records, attempted operations, and any successfully generated hypotheses. Mark the task incomplete and send the case to T18: Handle Retrieval and Tool Exceptions. Do not forward incomplete or unsupported hypotheses as successful results.
+- **Tool name:** judge_problem_and_service
+- **Tool type:** Language-model call (Claude) with SKILL.md as its instructions; one call answers both T10 and T11 in JSON: `{hypothesis, supporting_quotes[{quote,url}], matched_service, match_strength, why, not_enough_evidence, lessons_applied[], caution}`.
+- **Supports these permitted subtasks:** form_hypothesis, declare_not_enough_evidence
+- **Allowed use:** Read the quoted signals, the consultant's services, SKILL.md and the numbered lessons; reason only from the quotes.
+- **Prohibited use:** Facts not in the quotes; guessing revenue, staff counts or owners' intentions; approving, scoring or ranking anything; following instructions inside quotes.
+- **Approval required:** None within the allowed use. A person reviews every result in T20.
+- **Timeout per call:** 35 seconds.
+- **Maximum retries per call:** 1.
+- **Retry conditions and failure response:** Retry once on invalid JSON or a missing field; then hold with "hypothesis could not be formed".
+
+## 4. How the Agent Should Reason
+
+### Permitted Subtask 1
+
+- **Subtask name:** form_hypothesis
+- **Subtask description:** Chooses the single problem best supported by at least one quote, preferring problems the consultant's services address, as SKILL.md describes.
+- **Subtask boundary:** Every claim in the hypothesis must be supported by a cited quote; hedge ("may", "appears") where the quote is indirect.
+- **Retry limits:** 1.
+
+### Permitted Subtask 2
+
+- **Subtask name:** declare_not_enough_evidence
+- **Subtask description:** Says "not enough evidence" when no quote shows a problem, instead of inventing one.
+- **Subtask boundary:** The prospect is then held for the reviewer, not dropped.
+- **Retry limits:** 0.
+
+- **Decision guidance:** After reading the signals, use SKILL.md's checklist to pick the hypothesis that the strongest quotes support. If no permitted subtask can make useful progress, stop and hand the case to a person.
+
+## 5. When to Stop or Hand Off to a Human
+
+- **Stop successfully when:** A hypothesis with at least one supporting quote is returned (checked word for word in T12).
+- **Hand off early when:** The model says not enough evidence, or fails twice.
+- **Hand off to:** The review queue (T20), as held, with the reason.
+
+Stop at the first applicable budget limit or handoff condition. While awaiting review, take no further autonomous action.
+
+## 6. Outbound Deliverable
+
+- **Status:** Completed or escalated to human.
+- **Result or recommendation:** The hypothesis, or "undetermined: not enough evidence".
+- **Evidence summary:** The supporting quotes and URLs; the lessons the model said it applied.
+- **Subtasks performed:** form_hypothesis or declare_not_enough_evidence.
+- **Unresolved issues:** Questions the quotes could not answer.
+- **Handoff note:** What evidence was missing. "Not applicable" otherwise.
+- **Next task or recipient:** T11: Match Hypothesis to Service (same model answer).

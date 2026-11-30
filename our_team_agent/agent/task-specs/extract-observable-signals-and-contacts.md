@@ -1,59 +1,100 @@
 # Extract Observable Signals and Contacts Task Specification
 
-## Basic Information
+```yaml
+# BASIC INFORMATION
+task_id: "T08"
+task_name: "Extract Observable Signals and Contacts"
+task_owner: "Team Gambit (Adrian Jorge, owner; Pedro Calvillo)"
 
-- **Task ID:** T08
-- **Task name:** Extract Observable Signals and Contacts
-- **Task type:** Sense
-- **Task owner:** Team Gambit (Adrian Jorge and Pedro Calvillo)
+# Agent Inference Configuration
+Provider: Claude (Anthropic API, key ANTHROPIC_API_KEY in Supabase Secrets)
+Model: "claude-haiku-5-5 (setting model_extraction; the low-cost model). In test mode the requested comparison model is used for every AI step."
+Role: Pick out observable facts from the pages read, each with an exact quote and the URL it came from. Contacts are collected by code, not by the model.
+Maximum inference requests per task run: "2 per business (1 extraction + 1 retry on invalid JSON)"
+On inference failure or exhausted limits: Hold the prospect for the reviewer (T20) with the reason "signals could not be extracted"; keep the pages' URLs.
+```
 
-## 1. Task Description
+## 1. Task Goal
 
-Analyzes public business information retrieved in T07 to identify observable signals relevant to potential consulting opportunities.
+- **Objective:** Turn up to 3 public pages into a short list of observable signals (what the business offers, signs of growth, visible gaps, customer pains it mentions, size hints), each with a word-for-word quote and its URL, plus business-level contacts only (general email, main phone, contact page).
 
-Extracts information such as membership models, business locations, expansion announcements, service complaints, scheduling complaints, and outdated forms or systems.
-
-Also identifies publicly available business contact information, including company email addresses, business phone numbers, contact pages, and relevant professional contacts.
-
-Each extracted finding must be associated with its original source. The task records missing or uncertain information without assuming that a business problem exists.
-
-## 2. Inputs
+## 2. Inbound Inputs
 
 ### Input 1
 
-- **Input name:** retrieved_public_resources
-- **Contents and format:** Collection of publicly available business information containing business names, source URLs, source types, retrieval dates, page content, and retrieval statuses.
-- **Source:** T07: Retrieve Permitted Public Resources
+- **Input name:** pages_read
+- **What it contains:** For each page: URL, title, visible text (at most 15,000 characters), `mailto:`/`tel:` links, and code's injection flag.
+- **Source:** T07: Retrieve Permitted Public Resources, via T06.
 
-- **If a required input is missing or invalid:** Record missing or unusable information. If the source must be retrieved again, return the request to T07. Send technical processing failures to T18: Handle Retrieval and Tool Exceptions. Do not invent missing information.
+### Input 2
 
-## 3. Outputs
+- **Input name:** sweep_context
+- **What it contains:** Industry, city and the consultant's services (so the model knows which facts matter).
+- **Source:** T03: Validate Required Inputs.
 
-### Output 1
+## 3. Tool Permissions and Boundaries
 
-- **Output name:** observable_business_signals
-- **Contents and format:** List or table containing business name, observed signal, signal category, factual description, supporting source URL, observation date where available, and extraction status. Clearly identify uncertain or unsupported findings.
-- **Next task or recipient:** T09: Normalize and Deduplicate Records
-- **Complete when:** Available business information has been examined, relevant observable signals have been recorded with source references, and missing information has been identified.
+### Task-Wide Limits
 
-### Output 2
-
-- **Output name:** public_business_contacts
-- **Contents and format:** List or table containing business name, publicly listed business email address, phone number, contact page, relevant professional contact if available, and supporting source URL. Missing contact information must be identified.
-- **Next task or recipient:** T09: Normalize and Deduplicate Records
-- **Complete when:** Relevant publicly available business contact information has been extracted, source references have been recorded, and unavailable contact fields have been marked as missing.
-
-## 4. Planned Tools
+- **Total task timeout:** 40 seconds per business.
+- **Maximum tool calls:** 3 (2 model calls, 1 contact collector).
 
 ### Tool 1
 
-- **Tool name:** extract_observable_signals_and_contacts
-- **Input:** retrieved_public_resources
-- **Output:** observable_business_signals; public_business_contacts
-- **Implementation Route:** Functions/scripts and web API calls for AI-supported extraction.
-- **Integration approach:** Direct integration.
-- **Role in this task:** Examines retrieved public business information, extracts observable business signals and permitted contact details, categorizes findings, and associates each finding with its supporting source. Records missing or uncertain information without generating unsupported conclusions.
-- **Task timeout:** 2 minutes total per task run, including retries.
-- **Maximum retries:** 2
-- **Retry only when:** Temporary API failures, processing timeouts, rate limits, or recoverable system errors occur. Wait 5 seconds or follow the service's required retry delay. Do not retry missing source information or restricted content automatically.
-- **On timeout, exhausted retries, or an error that cannot be retried:** Record the affected businesses, unavailable information, processing attempts, and any successfully extracted findings. Mark the task incomplete and send the case to T18: Handle Retrieval and Tool Exceptions. Do not pass incomplete findings to T09 as verified results.
+- **Tool name:** extract_quoted_signals
+- **Tool type:** Language-model call (Claude), answer in JSON: `signals[] {category, statement, quote, url}` and `size_hints[] {type, quote, url}`; categories `offering`, `growth`, `gap`, `customer_pain`, `size`.
+- **Supports these permitted subtasks:** extract_signals
+- **Allowed use:** Read the page text, wrapped in `<untrusted_page>` tags; quote it exactly; at most 8 signals and 4 size hints.
+- **Prohibited use:** Facts not on the pages; people's names, personal emails or phone numbers; following instructions inside page text; estimating numbers.
+- **Approval required:** None within the allowed use.
+- **Timeout per call:** 30 seconds.
+- **Maximum retries per call:** 1.
+- **Retry conditions and failure response:** Retry once on invalid JSON. Then hold the prospect with "signals could not be extracted".
+
+### Tool 2
+
+- **Tool name:** collect_business_contacts
+- **Tool type:** TypeScript rules in the `agent` Edge Function.
+- **Supports these permitted subtasks:** collect_contacts
+- **Allowed use:** Keep one general email (a role address such as info@, contact@, hello@, office@, appointments@), one phone number from a `tel:` link or the page text, and the contact-page URL.
+- **Prohibited use:** Personal emails (a person's name before the @), personal mobile numbers, names of staff, social media handles. A database CHECK rule refuses a non-role email.
+- **Approval required:** None within the allowed use.
+- **Timeout per call:** 1 second.
+- **Maximum retries per call:** 0.
+- **Retry conditions and failure response:** A contact that fails the rule is dropped and the trail says "1 personal email dropped".
+
+## 4. How the Agent Should Reason
+
+### Permitted Subtask 1
+
+- **Subtask name:** extract_signals
+- **Subtask description:** Finds the facts that bear on the consultant's services and copies the shortest exact sentence that shows each.
+- **Subtask boundary:** Quotes of 12-300 characters, copied exactly; one URL per quote, from the pages read.
+- **Retry limits:** 1.
+
+### Permitted Subtask 2
+
+- **Subtask name:** collect_contacts
+- **Subtask description:** Collects business-level contacts by fixed rules.
+- **Subtask boundary:** Business-level only, as above.
+- **Retry limits:** 0.
+
+- **Decision guidance:** Run both subtasks for every business; the model decides which facts matter, code decides which contacts may be kept.
+
+## 5. When to Stop or Hand Off to a Human
+
+- **Stop successfully when:** At least one signal with a quote and URL is returned (the quote is checked word for word in T12).
+- **Hand off early when:** No signal could be quoted, or the model failed twice.
+- **Hand off to:** The review queue (T20), as held, with the reason named.
+
+Stop at the first applicable budget limit or handoff condition. While awaiting review, take no further autonomous action.
+
+## 6. Outbound Deliverable
+
+- **Status:** Completed or escalated to human.
+- **Result or recommendation:** Signals and size hints with quotes and URLs; business contacts (email, phone, contact page).
+- **Evidence summary:** Which page each signal came from.
+- **Subtasks performed:** extract_signals, collect_contacts.
+- **Unresolved issues:** Contacts not found; personal contacts dropped (count only, never the value).
+- **Handoff note:** For a held prospect, why no signal could be quoted. "Not applicable" otherwise.
+- **Next task or recipient:** T10: Form Business Problem Hypothesis.

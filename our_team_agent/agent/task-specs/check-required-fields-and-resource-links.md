@@ -1,5 +1,8 @@
 # Check Required Fields and Resource Links Task Specification
 
+> **Status: out of scope for version 1.** Merged into T12: Check Support for Key Claims (every claim needs an exact quote and URL) and T14 (anything that cannot be scored is held). See the scope table in [`workflow-of-tasks.md`](../workflow-of-tasks.md). The Milestone 1 text below is kept unchanged for the record; version 1 does not run this task.
+
+
 ## Basic Information
 
 - **Task ID:** T17

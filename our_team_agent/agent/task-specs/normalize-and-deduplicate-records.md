@@ -1,5 +1,8 @@
 # Normalize and Deduplicate Records Task Specification
 
+> **Status: out of scope for version 1.** Merged into T05: Discover Candidate Businesses (website normalized to a site key, known businesses skipped) and a database UNIQUE rule on prospects.site_key. See the scope table in [`workflow-of-tasks.md`](../workflow-of-tasks.md). The Milestone 1 text below is kept unchanged for the record; version 1 does not run this task.
+
+
 ## Basic Information
 
 - **Task ID:** T09

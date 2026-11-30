@@ -1,5 +1,8 @@
 # Decide Whether to Investigate Further Task Specification
 
+> **Status: out of scope for version 1.** Merged into T06: Choose the Next Research Action, which decides 'read another page' or 'stop' within the 3-page budget. See the scope table in [`workflow-of-tasks.md`](../workflow-of-tasks.md). The Milestone 1 text below is kept unchanged for the record; version 1 does not run this task.
+
+
 ```yaml
 # BASIC INFORMATION
 task_id: "T13"

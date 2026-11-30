@@ -1,0 +1,21 @@
+# Secrets never go in this public repository. Keys live in Supabase -> Edge Functions -> Secrets.
+.env
+.env.*
+!.env.example
+*.key.txt
+api_keys/
+*.pem
+
+# Supabase CLI local state
+supabase/.temp/
+our_team_agent/supabase/.temp/
+our_team_agent/supabase/.branches/
+
+# Build record and private notes stay off GitHub
+our_team_agent/docs/private/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+node_modules/

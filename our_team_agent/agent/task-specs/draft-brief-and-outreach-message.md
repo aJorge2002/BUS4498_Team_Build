@@ -1,5 +1,8 @@
 # Draft Brief and Outreach Message Task Specification
 
+> **Status: out of scope for version 1.** Deferred to version 2. Contacting a business is on the Never list; a future version would draft a one-page brief for the consultant only, never send outreach. See the scope table in [`workflow-of-tasks.md`](../workflow-of-tasks.md). The Milestone 1 text below is kept unchanged for the record; version 1 does not run this task.
+
+
 ## Basic Information
 
 - **Task ID:** T16
