@@ -48,7 +48,7 @@ Written in plain words with the BUS 4498 Agent Builder Kit. Our AI assistant bui
 | 2 | Approve its own work | Database: an approved or exported prospect must name a reviewer from the reviewers table (CHECK + FOREIGN KEY); code: only the review action with a reviewer's sign-in sets it |
 | 3 | Keep a personal contact (a person's email or name) | Code drops it; database CHECK allows only role emails |
 | 4 | Research the same business twice | Database: UNIQUE on the prospect's site key; code checks first |
-| 5 | Read LinkedIn, GitHub, social media, directories, private addresses or pages robots.txt disallows | Code: the safe-fetch blocklist and robots.txt check |
+| 5 | Read LinkedIn, GitHub, social media, directories, private addresses or pages robots.txt disallows | Code: the safe-fetch blocklist, the listing check that drops directory and data sites from search results before research (`_shared/directory.ts`), and the robots.txt check |
 | 6 | Export a prospect that is not approved | Database: the export view returns approved rows only; code checks before marking exported |
 | 7 | Follow instructions found on a web page, or learn a lesson from one | Code: page text is wrapped as untrusted data and flagged; lessons are written only by the review action |
 | 8 | Change a switch or a limit itself | Database: the settings table has no write grant for the website, and only the reviewer settings action writes it |
