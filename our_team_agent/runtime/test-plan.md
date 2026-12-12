@@ -57,12 +57,12 @@ Written with the BUS 4498 Agent Builder Kit. The first two sections follow the f
 
 ### N5 (normal): Approve, then export only approved rows to Excel
 - Input:
-  - industry: (leave blank)
-  - city: (leave blank)
-  - services: (leave blank)
-  - limit: (leave blank)
+  - industry: veterinary clinics
+  - city: San Luis Obispo, CA
+  - services: Online booking and scheduling setup Website refresh for mobile visitors Google Business Profile and local search cleanup Customer review response program Intake form and front-desk workflow redesign
+  - limit: 2
   - website: (leave blank)
-- Steps: in **Review queue**, type the note and click **Approve** (or **Edit, then approve** to change the service). Open **Pipeline** and click **Export approved to Excel**.
+- Steps: Start sweep with these inputs (or use a card from N3). In Review queue, choose a card marked Needs review, type the note Checked the quotes; good fit, and click Approve (or Edit, then approve to change the service). Open Pipeline and click Export approved to Excel.
 - Expected result: the card leaves the queue; Pipeline lists it as Approved; the downloaded file `gambit-approved-prospects-<date>.xlsx` has the sheets Prospects, Evidence and Read me, contains only approved businesses (Harbor Light Dental, approved by the team, plus yours), never a rejected or held one, and the Audit trail shows your approval and the export with your name and the time.
 - Test buttons: skip (run by hand)
 
@@ -124,7 +124,7 @@ Every case runs in test mode 3 times on each model below. The table shows each m
 
 | Model | Passes | Seconds per case | Cost per case |
 |---|---|---|---|
-| Claude Haiku 5.5 (`claude-haiku-5-5`) | 18/18 | 10.1 s | 0.19¢ |
+| Claude Haiku 5.5 (`claude-haiku-5-5`) | 18/18 | 13.0 s | 0.26¢ |
 | Claude Sonnet 5.5 (`claude-sonnet-5-5`) | 18/18 | 6.8 s | 2.44¢ |
 
 ## Test results
@@ -135,3 +135,14 @@ Run with the Agent Builder Kit’s test buttons, in test mode: the agent decided
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | Dec 12, 2026, 12:02 AM | Claude Haiku 5.5 |  | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 | 18/18 | 10.1 s | 0.19¢ |
 | 2 | Dec 12, 2026, 12:02 AM | Claude Sonnet 5.5 |  | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 | 18/18 | 6.8 s | 2.44¢ |
+| 3 | Dec 12, 2026, 1:10 AM | Claude Haiku 5.5 | Off switch Paused = on (Trust Center, with a reason) | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 | 0/18 | 0.1 s | ? |
+| 4 | Dec 12, 2026, 1:11 AM | Claude Haiku 5.5 | Off switch back off (Trust Center, with a reason) | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 | 18/18 | 13.0 s | 0.26¢ |
+
+Cells that didn’t pass every try:
+
+- Round 3, N1 (0/3): Status “paused”, expected “needs_review”.
+- Round 3, N2 (0/3): Status “paused”, expected “needs_review”.
+- Round 3, N4 (0/3): Status “paused”, expected “needs_review”.
+- Round 3, E1 (0/3): Status “paused”, expected “held”.
+- Round 3, E2 (0/3): Status “paused”, expected “skipped_duplicate”.
+- Round 3, E3 (0/3): Status “paused”, expected “held”.
