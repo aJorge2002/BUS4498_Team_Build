@@ -1,6 +1,7 @@
 // T05 discovery tools: Tavily Search (primary, external tool) and OpenStreetMap Nominatim + Overpass
 // (one labelled fallback, cached). Only the industry and the city are ever sent.
 import { BLOCKED_DOMAINS, checkUrl, FetchRefused, hostBlocked, siteKey, USER_AGENT } from "./safeFetch.ts";
+import { DIRECTORY_DOMAINS, directoryReason } from "./directory.ts";
 
 export class ToolError extends Error {
   constructor(public tool: string, message: string) {
@@ -62,7 +63,7 @@ export async function searchTavily(industry: string, city: string): Promise<{ qu
           max_results: 10,
           include_answer: false,
           include_raw_content: false,
-          exclude_domains: BLOCKED_DOMAINS.slice(0, 50),
+          exclude_domains: [...BLOCKED_DOMAINS, ...DIRECTORY_DOMAINS].slice(0, 150),
         }),
       }));
     if (!res.ok) throw new ToolError("Tavily", `Tavily answered ${res.status}`);
@@ -71,11 +72,11 @@ export async function searchTavily(industry: string, city: string): Promise<{ qu
     if (e instanceof ToolError) throw e;
     throw new ToolError("Tavily", e instanceof DOMException && e.name === "AbortError" ? "Tavily timed out" : "Tavily could not be reached");
   }
-  const c = toCandidates((body.results || []).map((r) => ({ title: r.title || "", url: r.url || "" })), "Tavily");
+  const c = toCandidates((body.results || []).map((r) => ({ title: r.title || "", url: r.url || "" })), "Tavily", city);
   return { query, candidates: c.candidates, dropped: c.dropped };
 }
 
-function toCandidates(rows: { title: string; url: string }[], via: Candidate["found_via"]) {
+function toCandidates(rows: { title: string; url: string }[], via: Candidate["found_via"], city = "") {
   const out: Candidate[] = [];
   const dropped: string[] = [];
   const keys = new Set<string>();
@@ -83,11 +84,14 @@ function toCandidates(rows: { title: string; url: string }[], via: Candidate["fo
     try {
       const u = checkUrl(r.url);
       if (hostBlocked(u.hostname)) throw new FetchRefused("directory");
+      const name = cleanName(r.title, u.hostname);
+      const listing = directoryReason(u.href, r.title, name, city);
+      if (listing) throw new FetchRefused(`directory or listing (${listing})`);
       const home = homepageOf(u.href);
       const key = siteKey(home);
       if (keys.has(key)) continue;
       keys.add(key);
-      out.push({ business_name: cleanName(r.title, u.hostname), website: home, site_key: key, found_via: via, source_url: r.url });
+      out.push({ business_name: name, website: home, site_key: key, found_via: via, source_url: r.url });
     } catch (e) {
       dropped.push(`${r.url}: ${e instanceof Error ? e.message : "not usable"}`);
     }
@@ -144,7 +148,7 @@ export async function searchOpenStreetMap(industry: string, city: string): Promi
       .map((e) => ({ title: e.tags?.name || "", url: e.tags?.website || e.tags?.["contact:website"] || "" }))
       .filter((r) => r.url)
       .map((r) => ({ ...r, url: /^https?:\/\//i.test(r.url) ? r.url : `https://${r.url}` }));
-    const c = toCandidates(rows, "OpenStreetMap");
+    const c = toCandidates(rows, "OpenStreetMap", city);
     return { candidates: c.candidates, dropped: c.dropped };
   } catch (e) {
     if (e instanceof ToolError) throw e;
